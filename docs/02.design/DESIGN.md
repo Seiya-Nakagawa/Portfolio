@@ -227,10 +227,13 @@ erDiagram
 | OCI | docs.oracle.com の OCI ドキュメントのサービス一覧（カテゴリ別） |
 
 種データのクラウド部分は、取得用スクリプト（`scripts/fetch_cloud_services.py`）で公式サイトから再取得して更新する。
-言語・フレームワーク・DB・OS・ミドルウェア・IaC・コンテナ・CI/CD・監視・ログ分析・ジョブ管理・
+言語・フレームワーク・DB・OS・ミドルウェア・IaC・コンテナ・Kubernetes・CI/CD・監視・ログ分析・ジョブ管理・
 クラスタリング・ツール・セキュリティ・ネットワーク・AI の各 `category` は、一般公開を想定して汎用的な項目を登録する。
 AI は、コーディング支援・対話型 AI・LLM・LLM API・開発フレームワーク・画像/音声生成・機械学習の代表的なツールを
 `subcategory` で分けて登録する（`skill_id` の接頭辞は `ai-`）。
+Kubernetes は、本体・ディストリビューション・Kubernetes 上で動作する周辺ツール（パッケージ管理・GitOps・
+ネットワーク等）を登録し、「コンテナ」の直後に並べる。コンテナランタイム・イメージのビルドと保管のツールは
+「コンテナ」に、パブリッククラウドの Kubernetes サービス（EKS 等）は各クラウドの `category` に登録する。
 網羅の対象はリポジトリの種データ（`skills_master.json`）で定義し、デプロイ時にコマンド
 （`import_skill_master`）が、未登録の `category`・スキル項目のみを追加する（下記）。
 
