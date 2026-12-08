@@ -92,6 +92,42 @@ class AggregateSkillExperienceTests(SimpleTestCase):
 
         self.assertEqual(result["linux"].start_year, 2021)
 
+    def test_使用期間を指定した実績はその期間で数える(self):
+        projects = [ProjectPeriod("a", "2024-01", "2024-12")]
+        usages = [SkillUsage("a", "python", "2024-04", "2024-06")]
+
+        result = aggregate_skill_experience(projects, usages, TODAY)
+
+        self.assertEqual(result["python"].months, 3)
+        self.assertEqual(result["python"].start_year, 2024)
+
+    def test_使用期間の片側のみ指定した場合は他方を案件の期間で補う(self):
+        projects = [
+            ProjectPeriod("a", "2023-11", "2024-12"),
+            ProjectPeriod("b", "2026-01", ""),
+        ]
+        usages = [
+            SkillUsage("a", "aws", start_year_month="2024-10"),
+            SkillUsage("b", "aws", end_year_month="2026-02"),
+            SkillUsage("a", "linux", end_year_month="2023-12"),
+        ]
+
+        result = aggregate_skill_experience(projects, usages, TODAY)
+
+        # 2024-10〜2024-12 の 3 ヶ月 + 2026-01〜2026-02 の 2 ヶ月
+        self.assertEqual(result["aws"].months, 5)
+        self.assertEqual(result["aws"].start_year, 2024)
+        self.assertEqual(result["linux"].months, 2)
+        self.assertEqual(result["linux"].start_year, 2023)
+
+    def test_継続中の案件で使用開始のみ指定した場合は基準日まで数える(self):
+        projects = [ProjectPeriod("a", "2025-01", "")]
+        usages = [SkillUsage("a", "k8s", start_year_month="2026-07")]
+
+        result = aggregate_skill_experience(projects, usages, TODAY)
+
+        self.assertEqual(result["k8s"].months, 3)
+
     def test_使用実績のないスキルは含まれない(self):
         projects = [ProjectPeriod("a", "2024-01", "2024-02")]
 

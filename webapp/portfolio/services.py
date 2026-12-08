@@ -109,10 +109,10 @@ def build_skill_rows(owner, today: date) -> list[SkillRow]:
         for p in Project.objects.for_owner(owner)
     ]
     usages = [
-        SkillUsage(project_id, skill_id)
-        for project_id, skill_id in ProjectSkill.objects.filter(
+        SkillUsage(project_id, skill_id, start, end)
+        for project_id, skill_id, start, end in ProjectSkill.objects.filter(
             project__owner=owner
-        ).values_list("project_id", "skill_id")
+        ).values_list("project_id", "skill_id", "start_year_month", "end_year_month")
     ]
     experiences = aggregate_skill_experience(projects, usages, today)
 

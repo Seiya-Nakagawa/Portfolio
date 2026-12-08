@@ -204,6 +204,21 @@ class ProjectSkill(models.Model):
     )
     # バージョンの概念がない項目や特定しない場合は空文字列とする。
     version = models.CharField("バージョン", max_length=64, blank=True, default="")
+    # 使用期間。空文字列の場合は案件の期間（開始年月・終了年月）を引き継ぐ。
+    start_year_month = models.CharField(
+        "使用開始年月",
+        max_length=7,
+        blank=True,
+        default="",
+        validators=[YEAR_MONTH_VALIDATOR],
+    )
+    end_year_month = models.CharField(
+        "使用終了年月",
+        max_length=7,
+        blank=True,
+        default="",
+        validators=[YEAR_MONTH_VALIDATOR],
+    )
 
     class Meta:
         db_table = "project_skills"

@@ -1,7 +1,8 @@
 """経験年数の算出ロジック。
 
-スキル項目ごとに、そのスキルを使用した全案件の期間を年月に展開して和集合を取り、
-異なり月数（ユニーク月数）を N年Mヶ月 の表記に換算する。DB には依存しない。
+スキル項目ごとに、そのスキルの全使用実績の使用期間を年月に展開して和集合を取り、
+異なり月数（ユニーク月数）を N年Mヶ月 の表記に換算する。使用期間を指定していない実績は
+案件の期間を使用期間とする。DB には依存しない。
 """
 
 from collections.abc import Iterable
@@ -22,10 +23,28 @@ class ProjectPeriod:
 
 @dataclass(frozen=True)
 class SkillUsage:
-    """案件でスキル項目を使用した実績 1 件。"""
+    """案件でスキル項目を使用した実績 1 件。
+
+    start_year_month・end_year_month は使用期間の指定で、空文字列の場合は案件の値を引き継ぐ。
+    """
 
     project_id: str
     skill_id: str
+    start_year_month: str = ""
+    end_year_month: str = ""
+
+
+def effective_usage_period(
+    project: ProjectPeriod, usage: SkillUsage
+) -> tuple[str, str]:
+    """使用実績の実効の使用期間（開始年月, 終了年月）を返す。
+
+    指定のない側は案件の期間で補う。終了年月が空文字列の場合は継続中を表す。
+    """
+    return (
+        usage.start_year_month or project.start_year_month,
+        usage.end_year_month or project.end_year_month,
+    )
 
 
 @dataclass(frozen=True)
@@ -101,12 +120,13 @@ def aggregate_skill_experience(
         if project is None:
             continue
 
+        start, end = effective_usage_period(project, usage)
         months_by_skill.setdefault(usage.skill_id, set()).update(
-            expand_months(project.start_year_month, project.end_year_month, today)
+            expand_months(start, end, today)
         )
 
-        # 開始年は、そのスキル項目が紐づく案件の開始年月の最小値の年とする。
-        start_year = int(project.start_year_month[:4])
+        # 開始年は、そのスキル項目の使用期間の開始年月の最小値の年とする。
+        start_year = int(start[:4])
         start_year_by_skill[usage.skill_id] = min(
             start_year, start_year_by_skill.get(usage.skill_id, start_year)
         )
