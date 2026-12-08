@@ -125,16 +125,28 @@ def _clean_project_payload(owner, payload: dict) -> tuple[dict, list[dict]]:
             )
         else:
             seen.add(skill_id)
-            skills.append({"skill_id": skill_id, "version": version})
+            skills.append(
+                {
+                    "skill_id": skill_id,
+                    "version": version,
+                    "start_year_month": str(item.get("start_year_month") or "").strip(),
+                    "end_year_month": str(item.get("end_year_month") or "").strip(),
+                }
+            )
 
     # 参照できるのは共通マスタと自分の独自スキル項目のみ。他のユーザーの項目は存在しないものとして扱う。
-    existing = set(
+    names = dict(
         Skill.objects.visible_to(owner)
         .filter(skill_id__in=seen)
-        .values_list("skill_id", flat=True)
+        .values_list("skill_id", "name")
     )
-    for skill_id in sorted(seen - existing):
+    for skill_id in sorted(seen - names.keys()):
         errors.append(f"存在しないスキル項目です: {skill_id}")
+    # 案件の期間に誤りがある場合は、使用期間との前後関係を比較しない。
+    period_is_valid = not errors
+    for item in skills:
+        label = names.get(item["skill_id"], item["skill_id"])
+        _clean_usage_period(item, label, start, end, period_is_valid, errors)
 
     project_id = str(payload.get("project_id") or "")
     current_phases = (
@@ -155,6 +167,42 @@ def _clean_project_payload(owner, payload: dict) -> tuple[dict, list[dict]]:
         "end_year_month": end,
         **details,
     }, skills
+
+
+def _clean_usage_period(
+    item: dict,
+    label: str,
+    project_start: str,
+    project_end: str,
+    compare: bool,
+    errors: list[str],
+) -> None:
+    """スキル項目の使用期間を検証する。空欄の側は案件の期間を引き継ぐ。
+
+    使用期間は案件の期間の範囲内とし、開始年月が終了年月以前であることを確認する。
+    `compare` が偽の場合（案件の期間に誤りがある場合）は形式のみを確認する。
+    """
+    usage_start = item["start_year_month"]
+    usage_end = item["end_year_month"]
+    before = len(errors)
+    if usage_start:
+        _validate_year_month(usage_start, f"{label}の使用開始年月", errors)
+    if usage_end:
+        _validate_year_month(usage_end, f"{label}の使用終了年月", errors)
+    if not compare or len(errors) > before:
+        return
+
+    # YYYY-MM は文字列比較で年月の前後関係と一致する。
+    # 片側のみ指定した場合も、もう一方は案件の期間を引き継ぐため、範囲内であれば前後関係は崩れない。
+    for value, name in ((usage_start, "使用開始年月"), (usage_end, "使用終了年月")):
+        if not value:
+            continue
+        if value < project_start:
+            errors.append(f"{label}の{name}は案件の開始年月以降にしてください。")
+        elif project_end and value > project_end:
+            errors.append(f"{label}の{name}は案件の終了年月以前にしてください。")
+    if len(errors) == before and usage_start and usage_end and usage_end < usage_start:
+        errors.append(f"{label}の使用終了年月は使用開始年月以降にしてください。")
 
 
 def _clean_phases(payload: dict, errors: list[str], current_phases: str) -> str:
@@ -236,10 +284,7 @@ def save_project(owner, payload: dict) -> Project:
             project = Project.objects.create(owner=owner, **fields)
 
         ProjectSkill.objects.bulk_create(
-            ProjectSkill(
-                project=project, skill_id=item["skill_id"], version=item["version"]
-            )
-            for item in skills
+            ProjectSkill(project=project, **item) for item in skills
         )
     return project
 

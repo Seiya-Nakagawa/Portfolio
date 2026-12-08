@@ -118,7 +118,12 @@ def _project_dict(project: Project) -> dict:
         "phases": registry.split_phases(project.phases),
         "environment": project.environment,
         "skills": [
-            {"skill_id": ps.skill_id, "version": ps.version}
+            {
+                "skill_id": ps.skill_id,
+                "version": ps.version,
+                "start_year_month": ps.start_year_month,
+                "end_year_month": ps.end_year_month,
+            }
             for ps in project.project_skills.order_by("skill_id")
         ],
     }

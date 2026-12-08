@@ -537,7 +537,7 @@ pre {
 
 .tray-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.5rem auto;
+  grid-template-columns: minmax(0, 1fr) 5.5rem auto auto;
   align-items: center;
   gap: 0.4rem;
   padding: 0.25rem 0;
@@ -559,6 +559,45 @@ pre {
   color: var(--muted);
   font-size: 1.1rem;
   line-height: 1.4;
+}
+
+.tray-row .tray-period-toggle {
+  padding: 0.15rem 0.4rem;
+  border-color: var(--line);
+  font-size: 0.75rem;
+}
+
+.tray-row .tray-period-toggle[aria-expanded="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.tray-period {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  padding: 0.2rem 0 0.5rem;
+}
+
+.tray-period label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.tray-period input {
+  width: 100%;
+  margin: 0.15rem 0 0;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.8rem;
+}
+
+.tray-period p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 
 .tray-empty {

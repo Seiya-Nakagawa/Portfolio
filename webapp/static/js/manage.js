@@ -128,7 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const SUB_ALL = 'すべて';
 
     const project = {
-        state: null, // { project_id, name, start_year_month, end_year_month, company_id, 案件の詳細, selected: {skill_id: version} }
+        state: null, // { project_id, name, start_year_month, end_year_month, company_id, 案件の詳細, selected: {skill_id: { version, start_year_month, end_year_month }}, periodOpen: {skill_id: 使用期間の入力欄を開いているか} }
         skills: [],
         companies: [],
         phaseOptions: [], // 担当工程の選択肢
@@ -158,16 +158,18 @@ document.addEventListener('DOMContentLoaded', () => {
     function emptyProject() {
         return {
             project_id: '', name: '', start_year_month: '', end_year_month: '', company_id: '',
-            team_size: '', overview: '', tasks: '', phases: [], environment: '', environmentItems: [''], selected: {},
+            team_size: '', overview: '', tasks: '', phases: [], environment: '', environmentItems: [''], selected: {}, periodOpen: {},
         };
     }
 
     function fromServer(data) {
         if (!data) return emptyProject();
         const selected = {};
-        data.skills.forEach((s) => { selected[s.skill_id] = s.version; });
+        data.skills.forEach((s) => {
+            selected[s.skill_id] = { version: s.version, start_year_month: s.start_year_month, end_year_month: s.end_year_month };
+        });
         const environmentItems = data.environment === '' ? [''] : data.environment.split('\n');
-        return { ...data, company_id: data.company_id ?? '', environmentItems, selected };
+        return { ...data, company_id: data.company_id ?? '', environmentItems, selected, periodOpen: {} };
     }
 
     // 環境・言語の入力ボックス（1 項目 1 ボックス）。保存・確認画面用の改行区切りの値は、空欄を除いて作る。
@@ -280,8 +282,8 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="card">
                 <h3>選択したスキル項目（${chosen.length}件）</h3>
                 ${chosen.length === 0 ? '<p class="empty">スキル項目は選択されていません。</p>' : `<div class="table-wrap"><table class="data-table">
-                    <thead><tr><th>種類</th><th>項目</th><th>バージョン</th></tr></thead>
-                    <tbody>${chosen.map((sk) => `<tr><td>${esc(sk.category)}</td><td>${esc(sk.name)}</td><td>${esc(s.selected[sk.skill_id])}</td></tr>`).join('')}</tbody>
+                    <thead><tr><th>種類</th><th>項目</th><th>バージョン</th><th>使用期間</th></tr></thead>
+                    <tbody>${chosen.map((sk) => `<tr><td>${esc(sk.category)}</td><td>${esc(sk.name)}</td><td>${esc(s.selected[sk.skill_id].version)}</td><td>${esc(usagePeriodLabel(s.selected[sk.skill_id]))}</td></tr>`).join('')}</tbody>
                 </table></div>`}
                 <div class="form-bar">
                     <button type="button" id="back-to-input">入力に戻る</button>
@@ -535,7 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
         area.querySelectorAll('input[data-skill]').forEach((check) => {
             check.addEventListener('change', () => {
                 if (check.checked) {
-                    s.selected[check.dataset.skill] = s.selected[check.dataset.skill] ?? '';
+                    s.selected[check.dataset.skill] = s.selected[check.dataset.skill] ?? emptyUsage();
                 } else {
                     delete s.selected[check.dataset.skill];
                 }
@@ -556,7 +558,50 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 選択中のスキルを常時表示し、バージョンの入力と取り外しを行う。
+    // 選択したスキル項目の入力内容（バージョン・使用期間）の初期値。使用期間の空欄は案件の期間を引き継ぐ。
+    function emptyUsage() {
+        return { version: '', start_year_month: '', end_year_month: '' };
+    }
+
+    function hasUsagePeriod(usage) {
+        return usage.start_year_month !== '' || usage.end_year_month !== '';
+    }
+
+    // 使用期間の入力欄は、利用者が開閉した状態を優先し、未操作なら指定済みの項目のみ開く。
+    function isPeriodOpen(skillId, usage) {
+        return project.state.periodOpen[skillId] ?? hasUsagePeriod(usage);
+    }
+
+    // 確認画面に表示する使用期間。空欄の側は案件の期間を引き継ぐ。
+    function usagePeriodLabel(usage) {
+        if (!hasUsagePeriod(usage)) return '案件期間と同じ';
+        const s = project.state;
+        const start = usage.start_year_month || s.start_year_month;
+        const end = usage.end_year_month || s.end_year_month;
+        return `${start}〜${end || '継続中'}`;
+    }
+
+    function trayRowHtml(sk, usage) {
+        const id = esc(sk.skill_id);
+        const name = esc(sk.name);
+        const open = isPeriodOpen(sk.skill_id, usage);
+        const periodHtml = open ? `<div class="tray-period">
+                        <label>使用開始<input type="month" data-usage="${id}" data-field="start_year_month" aria-label="${name}の使用開始年月" value="${esc(usage.start_year_month)}" /></label>
+                        <label>使用終了<input type="month" data-usage="${id}" data-field="end_year_month" aria-label="${name}の使用終了年月" value="${esc(usage.end_year_month)}" /></label>
+                        <p>空欄は案件の期間を引き継ぎます。</p>
+                    </div>` : '';
+        return `<div class="tray-item">
+                    <div class="tray-row">
+                        <span>${name}</span>
+                        <input type="text" data-version="${id}" placeholder="バージョン" aria-label="${name}のバージョン" maxlength="64" value="${esc(usage.version)}" />
+                        <button type="button" class="tray-period-toggle" data-period="${id}" aria-expanded="${open}" aria-label="${name}の使用期間">期間</button>
+                        <button type="button" data-remove="${id}" aria-label="${name}を外す">×</button>
+                    </div>
+                    ${periodHtml}
+                </div>`;
+    }
+
+    // 選択中のスキルを常時表示し、バージョン・使用期間の入力と取り外しを行う。
     function renderTray() {
         const tray = document.getElementById('tray');
         const s = project.state;
@@ -568,17 +613,27 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="tray-title"><span>選択中のスキル</span><span><b>${chosen.length}</b>件</span></div>
             ${groups.length === 0 ? '<p class="tray-empty">左の一覧からスキルを選ぶと、ここに表示されます。バージョンはここで入力できます。</p>' : groups.map(([category, items]) => `
                 <h4>${esc(category)}</h4>
-                ${items.map((sk) => `<div class="tray-row">
-                    <span>${esc(sk.name)}</span>
-                    <input type="text" data-version="${esc(sk.skill_id)}" placeholder="バージョン" aria-label="${esc(sk.name)}のバージョン" maxlength="64" value="${esc(s.selected[sk.skill_id])}" />
-                    <button type="button" data-remove="${esc(sk.skill_id)}" aria-label="${esc(sk.name)}を外す">×</button>
-                </div>`).join('')}`).join('')}
+                ${items.map((sk) => trayRowHtml(sk, s.selected[sk.skill_id])).join('')}`).join('')}
             <div class="tray-actions">
                 <button type="button" class="primary" id="confirm-project">確認へ</button>
                 ${s.project_id !== '' ? '<button type="button" class="danger" id="delete-project">この案件を削除</button>' : ''}
             </div>`;
         tray.querySelectorAll('input[data-version]').forEach((input) => {
-            input.addEventListener('input', () => { s.selected[input.dataset.version] = input.value; });
+            input.addEventListener('input', () => { s.selected[input.dataset.version].version = input.value; });
+        });
+        tray.querySelectorAll('input[data-usage]').forEach((input) => {
+            input.addEventListener('input', () => {
+                s.selected[input.dataset.usage][input.dataset.field] = input.value;
+                // 入力中に両方を空欄にしても、再描画で入力欄が閉じないようにする。
+                s.periodOpen[input.dataset.usage] = true;
+            });
+        });
+        tray.querySelectorAll('[data-period]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const id = button.dataset.period;
+                s.periodOpen[id] = !isPeriodOpen(id, s.selected[id]);
+                renderTray();
+            });
         });
         tray.querySelectorAll('[data-remove]').forEach((button) => {
             button.addEventListener('click', () => {
@@ -612,7 +667,7 @@ document.addEventListener('DOMContentLoaded', () => {
             tasks: s.tasks,
             phases: s.phases,
             environment: s.environment,
-            skills: Object.entries(s.selected).map(([skill_id, version]) => ({ skill_id, version })),
+            skills: Object.entries(s.selected).map(([skill_id, usage]) => ({ skill_id, ...usage })),
         }));
         if (!saved) return;
         project.state = fromServer(saved);

@@ -9,6 +9,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from portfolio.models import Certification, Company, Project, ProjectSkill, Skill, Work
+from portfolio.services import build_skill_rows
 from portfolio.tests.helpers import create_user
 
 TODAY = date(2026, 9, 25)
@@ -165,6 +166,113 @@ class ProjectApiTests(LoggedInTestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertTrue(response.json()["errors"])
         self.assertEqual(Project.objects.count(), 0)
+
+    def test_スキルごとの使用期間を保存する(self):
+        response = self.call(
+            "post",
+            "manage-api-projects",
+            self._payload(
+                end_year_month="2025-12",
+                skills=[
+                    {
+                        "skill_id": "java",
+                        "version": "21",
+                        "start_year_month": "2025-06",
+                        "end_year_month": "2025-09",
+                    },
+                    {"skill_id": "python", "version": ""},
+                ],
+            ),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(
+                ProjectSkill.objects.order_by("skill_id").values_list(
+                    "skill_id", "start_year_month", "end_year_month"
+                )
+            ),
+            [("java", "2025-06", "2025-09"), ("python", "", "")],
+        )
+        detail = self.call(
+            "get", "manage-api-project", project_id=Project.objects.get().project_id
+        ).json()
+        self.assertEqual(
+            detail["skills"][0],
+            {
+                "skill_id": "java",
+                "version": "21",
+                "start_year_month": "2025-06",
+                "end_year_month": "2025-09",
+            },
+        )
+
+    def test_使用期間の検証エラー(self):
+        def usage(start="", end="", project_end="2025-12"):
+            return self._payload(
+                end_year_month=project_end,
+                skills=[
+                    {
+                        "skill_id": "java",
+                        "start_year_month": start,
+                        "end_year_month": end,
+                    }
+                ],
+            )
+
+        cases = {
+            "使用開始年月の形式": (
+                usage(start="2025/06"),
+                "Javaの使用開始年月は YYYY-MM",
+            ),
+            "使用終了年月の形式": (
+                usage(end="2025-13"),
+                "Javaの使用終了年月は YYYY-MM",
+            ),
+            "使用開始が案件の開始より前": (
+                usage(start="2025-03"),
+                "Javaの使用開始年月は案件の開始年月以降",
+            ),
+            "使用開始が案件の終了より後": (
+                usage(start="2026-01"),
+                "Javaの使用開始年月は案件の終了年月以前",
+            ),
+            "使用終了が案件の開始より前": (
+                usage(end="2025-03", project_end=""),
+                "Javaの使用終了年月は案件の開始年月以降",
+            ),
+            "使用終了が案件の終了より後": (
+                usage(end="2026-01"),
+                "Javaの使用終了年月は案件の終了年月以前",
+            ),
+            "使用終了が使用開始より前": (
+                usage(start="2025-08", end="2025-07"),
+                "Javaの使用終了年月は使用開始年月以降",
+            ),
+        }
+        for label, (payload, message) in cases.items():
+            with self.subTest(label):
+                response = self.call("post", "manage-api-projects", payload)
+                self.assertEqual(response.status_code, 400)
+                self.assertTrue(
+                    any(message in e for e in response.json()["errors"]),
+                    response.json()["errors"],
+                )
+        self.assertEqual(Project.objects.count(), 0)
+
+    def test_使用期間を指定したスキルの経験年数は使用期間で算出する(self):
+        self.call(
+            "post",
+            "manage-api-projects",
+            self._payload(
+                end_year_month="2025-12",
+                skills=[
+                    {"skill_id": "java", "start_year_month": "2025-10"},
+                    {"skill_id": "python"},
+                ],
+            ),
+        )
+        rows = {r.skill.skill_id: r.months for r in build_skill_rows(self.user, TODAY)}
+        self.assertEqual(rows, {"java": 3, "python": 9})
 
     def test_存在しない案件の更新は404(self):
         response = self.call(
